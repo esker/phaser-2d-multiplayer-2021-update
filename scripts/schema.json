@@ -1,0 +1,38 @@
+{
+  "cards": {
+    "required": [
+      "card_id",
+      "display_name",
+      "type",
+      "side",
+      "life_max",
+      "force_cap",
+      "attack_damage"
+    ],
+    "optional": [
+      "ability1_name", "ability1_force_cost", "ability1_extra_life_cost",
+      "ability1_effect_type", "ability1_effect_amount", "ability1_target",
+      "ability1_consumes_readiness",
+      "ability2_name", "ability2_force_cost", "ability2_extra_life_cost",
+      "ability2_effect_type", "ability2_effect_amount", "ability2_target",
+      "ability2_consumes_readiness",
+      "ability3_name", "ability3_force_cost", "ability3_extra_life_cost",
+      "ability3_effect_type", "ability3_effect_amount", "ability3_target",
+      "ability3_consumes_readiness",
+      "other_side_card_id"
+    ],
+    "validTypes": ["Monster", "Attachment"],
+    "validSides": ["A", "B"],
+    "validEffectTypes": [
+      "DamageTarget", "HealSelf", "GainForce", "DrawCards", "FlipSide", "Detach"
+    ],
+    "validTargets": [
+      "EnemyMonster", "EnemyPlayer", "FriendlyMonster", "Self", "Any"
+    ]
+  },
+  "decks": {
+    "required": ["card_id", "count"],
+    "deckSize": 40
+  }
+}
+

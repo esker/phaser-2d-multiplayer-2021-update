@@ -1,0 +1,16 @@
+[package]
+name = "card-game-server"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+spacetimedb = "0.12"
+rand = { version = "0.8", features = ["small_rng"] }
+serde = { version = "1", features = ["derive"] }
+
+[[test]]
+name = "simulation"
+path = "tests/simulation.rs"

@@ -1,0 +1,12 @@
+card_id,display_name,type,side,life_max,force_cap,attack_damage,ability1_name,ability1_force_cost,ability1_extra_life_cost,ability1_effect_type,ability1_effect_amount,ability1_target,ability1_consumes_readiness,ability2_name,ability2_force_cost,ability2_extra_life_cost,ability2_effect_type,ability2_effect_amount,ability2_target,ability2_consumes_readiness,ability3_name,ability3_force_cost,ability3_extra_life_cost,ability3_effect_type,ability3_effect_amount,ability3_target,ability3_consumes_readiness,other_side_card_id
+CARD_001,Firewall,Monster,A,8,5,3,Packet Filter,2,0,DamageTarget,2,EnemyMonster,true,Reinforce,1,0,HealSelf,2,Self,false,,,,,,,,CARD_001B
+CARD_001,Firewall Overclocked,Monster,B,5,8,5,Data Surge,3,0,DamageTarget,4,EnemyMonster,true,Force Tap,0,0,GainForce,3,Self,false,Flip Back,2,0,FlipSide,0,Self,false,CARD_001
+CARD_002,Ping Bot,Monster,A,6,4,2,Echo,1,0,DamageTarget,1,EnemyMonster,false,Scan,2,0,DrawCards,1,Self,true,,,,,,,,
+CARD_003,Root Kit,Monster,A,10,6,4,Exploit,3,1,DamageTarget,5,EnemyMonster,true,Self Heal,2,0,HealSelf,3,Self,false,,,,,,,,
+CARD_004,Logic Bomb,Attachment,A,4,3,0,Detonate,2,0,DamageTarget,3,EnemyMonster,true,Fuse,1,0,GainForce,2,Self,false,,,,,,,,
+CARD_005,Shield Daemon,Monster,A,7,5,2,Absorb,2,0,HealSelf,4,Self,false,Counter,3,0,DamageTarget,3,EnemyMonster,true,,,,,,,,
+CARD_006,Byte Leech,Attachment,A,3,4,0,Drain,2,0,DamageTarget,2,EnemyMonster,true,Sap Force,1,0,GainForce,3,Self,false,,,,,,,,
+CARD_007,Ghost Process,Monster,A,5,6,3,Phase Shift,2,0,HealSelf,3,Self,false,Draw Cycle,3,0,DrawCards,2,Self,true,,,,,,,,
+CARD_008,Compiler,Monster,A,9,4,3,Optimize,1,0,GainForce,3,Self,false,Stack Overflow,4,2,DamageTarget,6,EnemyMonster,true,,,,,,,,
+CARD_009,Memory Leak,Attachment,A,5,5,0,Corrupt,3,0,DamageTarget,4,EnemyMonster,true,Seep,1,0,HealSelf,2,Self,false,,,,,,,,
+CARD_010,Kernel Panic,Monster,A,12,3,5,Crash,4,0,DamageTarget,7,EnemyMonster,true,Reboot,2,0,HealSelf,5,Self,false,,,,,,,,
