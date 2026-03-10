@@ -11,6 +11,5 @@ spacetimedb = "0.12"
 rand = { version = "0.8", features = ["small_rng"] }
 serde = { version = "1", features = ["derive"] }
 
-[[test]]
-name = "simulation"
-path = "tests/simulation.rs"
+[workspace]
+members = ["simulation-tests"]

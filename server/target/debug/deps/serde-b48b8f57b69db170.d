@@ -1,0 +1,14 @@
+C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\deps\serde-b48b8f57b69db170.d: C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\lib.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\integer128.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\mod.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\de.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\ser.rs C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\build\serde-eb917dd564a7a0e2\out/private.rs
+
+C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\deps\libserde-b48b8f57b69db170.rlib: C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\lib.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\integer128.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\mod.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\de.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\ser.rs C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\build\serde-eb917dd564a7a0e2\out/private.rs
+
+C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\deps\libserde-b48b8f57b69db170.rmeta: C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\lib.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\integer128.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\mod.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\de.rs C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\ser.rs C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\build\serde-eb917dd564a7a0e2\out/private.rs
+
+C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\lib.rs:
+C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\integer128.rs:
+C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\mod.rs:
+C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\de.rs:
+C:\Users\isaac\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.228\src\private\ser.rs:
+C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\debug\build\serde-eb917dd564a7a0e2\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\isaac\\dev\\phaser-2d-multiplayer-2021-update\\server\\target\\debug\\build\\serde-eb917dd564a7a0e2\\out

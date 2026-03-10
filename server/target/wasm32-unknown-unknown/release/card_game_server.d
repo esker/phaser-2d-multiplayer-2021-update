@@ -1,0 +1,1 @@
+C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\target\wasm32-unknown-unknown\release\card_game_server.wasm: C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\src\card_defs.rs C:\Users\isaac\dev\phaser-2d-multiplayer-2021-update\server\src\lib.rs
