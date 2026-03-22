@@ -1,7 +1,7 @@
 // AUTO-GENERATED card_defs will be included via mod card_defs;
 // This file is the SpacetimeDB module entry point.
 
-use spacetimedb::{spacetimedb, Identity, ReducerContext, SpacetimeType, Table};
+use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table};
 use rand::prelude::*;
 use rand::rngs::SmallRng;
 
@@ -41,18 +41,18 @@ pub enum CardSide {
 
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
-#[spacetimedb(table)]
+#[spacetimedb::table(accessor = player, public)]
 pub struct Player {
-    #[primarykey]
+    #[primary_key]
     pub player_id: Identity,
     pub display_name: String,
     pub match_id: Option<String>,
     pub is_connected: bool,
 }
 
-#[spacetimedb(table)]
-pub struct Match {
-    #[primarykey]
+#[spacetimedb::table(accessor = game_match, public)]
+pub struct GameMatch {
+    #[primary_key]
     pub match_id: String,
     pub match_code: String,
     pub status: MatchStatus,
@@ -60,10 +60,11 @@ pub struct Match {
     pub seed: u64,
 }
 
-#[spacetimedb(table)]
+#[spacetimedb::table(accessor = match_player, public)]
+#[derive(Clone)]
 pub struct MatchPlayer {
-    #[primarykey]
-    #[autoinc]
+    #[primary_key]
+    #[auto_inc]
     pub id: u64,
     pub match_id: String,
     pub player_id: Identity,
@@ -73,9 +74,9 @@ pub struct MatchPlayer {
     pub monster_played_this_turn: bool,
 }
 
-#[spacetimedb(table)]
+#[spacetimedb::table(accessor = card_instance, public)]
 pub struct CardInstance {
-    #[primarykey]
+    #[primary_key]
     pub instance_id: String,
     pub match_id: String,
     pub card_id: String,
@@ -89,9 +90,9 @@ pub struct CardInstance {
     pub board_order: i32,
 }
 
-#[spacetimedb(table)]
+#[spacetimedb::table(accessor = turn_state, public)]
 pub struct TurnState {
-    #[primarykey]
+    #[primary_key]
     pub match_id: String,
     pub active_player_id: Identity,
     pub phase: Phase,
@@ -120,12 +121,12 @@ fn make_instance_id(match_id: &str, card_id: &str, index: usize) -> String {
     format!("{}_{}_{}", match_id, card_id, index)
 }
 
-fn get_match_player(match_id: &str, player_id: Identity) -> Option<MatchPlayer> {
-    MatchPlayer::iter().find(|mp| mp.match_id == match_id && mp.player_id == player_id)
+fn get_match_player(ctx: &ReducerContext, match_id: &str, player_id: Identity) -> Option<MatchPlayer> {
+    ctx.db.match_player().iter().find(|mp| mp.match_id == match_id && mp.player_id == player_id)
 }
 
-fn get_instance(instance_id: &str) -> Option<CardInstance> {
-    CardInstance::filter_by_instance_id(instance_id)
+fn get_instance(ctx: &ReducerContext, instance_id: &str) -> Option<CardInstance> {
+    ctx.db.card_instance().instance_id().find(instance_id.to_string())
 }
 
 fn get_active_side_def(inst: &CardInstance) -> Option<SideDef> {
@@ -136,8 +137,8 @@ fn get_active_side_def(inst: &CardInstance) -> Option<SideDef> {
     }
 }
 
-fn board_monsters_for(match_id: &str, player_id: Identity) -> Vec<CardInstance> {
-    CardInstance::iter()
+fn board_monsters_for(ctx: &ReducerContext, match_id: &str, player_id: Identity) -> Vec<CardInstance> {
+    ctx.db.card_instance().iter()
         .filter(|ci| {
             ci.match_id == match_id
                 && ci.owner_id == player_id
@@ -150,8 +151,8 @@ fn board_monsters_for(match_id: &str, player_id: Identity) -> Vec<CardInstance> 
         .collect()
 }
 
-fn enemy_board_monsters(match_id: &str, player_id: Identity) -> Vec<CardInstance> {
-    CardInstance::iter()
+fn enemy_board_monsters(ctx: &ReducerContext, match_id: &str, player_id: Identity) -> Vec<CardInstance> {
+    ctx.db.card_instance().iter()
         .filter(|ci| {
             ci.match_id == match_id
                 && ci.owner_id != player_id
@@ -164,14 +165,14 @@ fn enemy_board_monsters(match_id: &str, player_id: Identity) -> Vec<CardInstance
         .collect()
 }
 
-fn destroy_card(instance_id: &str, match_id: &str) {
-    if let Some(mut inst) = get_instance(instance_id) {
+fn destroy_card(ctx: &ReducerContext, instance_id: &str, match_id: &str) {
+    if let Some(mut inst) = get_instance(ctx, instance_id) {
         inst.zone = Zone::Graveyard;
         inst.host_instance_id = None;
-        CardInstance::update_by_instance_id(instance_id, inst);
+        ctx.db.card_instance().instance_id().update(inst);
 
         // Discard all attachments on this host
-        let attachments: Vec<CardInstance> = CardInstance::iter()
+        let attachments: Vec<CardInstance> = ctx.db.card_instance().iter()
             .filter(|ci| {
                 ci.match_id == match_id
                     && ci.host_instance_id.as_deref() == Some(instance_id)
@@ -182,20 +183,20 @@ fn destroy_card(instance_id: &str, match_id: &str) {
         for mut att in attachments {
             att.zone = Zone::Graveyard;
             att.host_instance_id = None;
-            let att_id = att.instance_id.clone();
-            CardInstance::update_by_instance_id(&att_id, att);
+            ctx.db.card_instance().instance_id().update(att);
         }
     }
 }
 
 /// Pay a force cost, optionally covering deficit with life. Returns Err if card dies.
 fn pay_cost(
+    ctx: &ReducerContext,
     instance_id: &str,
     force_cost: i32,
     extra_life_cost: i32,
     match_id: &str,
 ) -> Result<(), String> {
-    let mut inst = get_instance(instance_id)
+    let mut inst = get_instance(ctx, instance_id)
         .ok_or_else(|| format!("Instance {} not found", instance_id))?;
 
     let mut remaining_force = force_cost;
@@ -212,21 +213,20 @@ fn pay_cost(
     // Pay extra life cost
     inst.current_life -= extra_life_cost;
 
-    let id = inst.instance_id.clone();
-    CardInstance::update_by_instance_id(&id, inst.clone());
+    let destroyed = inst.current_life <= 0;
+    ctx.db.card_instance().instance_id().update(inst);
 
-    if inst.current_life <= 0 {
-        destroy_card(instance_id, match_id);
+    if destroyed {
+        destroy_card(ctx, instance_id, match_id);
         return Err(format!("Card {} was destroyed paying costs", instance_id));
     }
 
     Ok(())
 }
 
-
 // Draw a card for a player from their deck into hand. Returns Err if deck is empty (deck-out loss).
-fn draw_card(match_id: &str, player_id: Identity) -> Result<(), String> {
-    let deck: Vec<CardInstance> = CardInstance::iter()
+fn draw_card(ctx: &ReducerContext, match_id: &str, player_id: Identity) -> Result<(), String> {
+    let deck: Vec<CardInstance> = ctx.db.card_instance().iter()
         .filter(|ci| {
             ci.match_id == match_id
                 && ci.owner_id == player_id
@@ -236,57 +236,56 @@ fn draw_card(match_id: &str, player_id: Identity) -> Result<(), String> {
 
     if deck.is_empty() {
         // Deck-out: player loses
-        let mut m = Match::filter_by_match_id(match_id)
+        let mut m = ctx.db.game_match().match_id().find(match_id.to_string())
             .ok_or("Match not found")?;
         m.status = MatchStatus::Finished;
-        let winner = Player::iter()
+        let winner = ctx.db.player().iter()
             .find(|p| p.match_id.as_deref() == Some(match_id) && p.player_id != player_id);
         m.winner_player_id = winner.map(|w| w.player_id);
-        Match::update_by_match_id(match_id, m);
+        ctx.db.game_match().match_id().update(m);
         return Err("Deck out - player loses".into());
     }
 
     // Draw the first card (deck is pre-shuffled, stored in board_order as draw order)
     let mut top = deck.into_iter().min_by_key(|ci| ci.board_order).unwrap();
     top.zone = Zone::Hand;
-    let id = top.instance_id.clone();
-    CardInstance::update_by_instance_id(&id, top);
+    ctx.db.card_instance().instance_id().update(top);
     Ok(())
 }
 
 // ─── Reducers ─────────────────────────────────────────────────────────────────
 
-#[spacetimedb(reducer)]
-pub fn create_match(ctx: ReducerContext, display_name: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn create_match(ctx: &ReducerContext, display_name: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
     // Upsert player
-    if let Some(mut p) = Player::filter_by_player_id(&player_id) {
+    if let Some(mut p) = ctx.db.player().player_id().find(player_id) {
         p.display_name = display_name.clone();
         p.is_connected = true;
-        Player::update_by_player_id(&player_id, p);
+        ctx.db.player().player_id().update(p);
     } else {
-        Player::insert(Player {
+        ctx.db.player().insert(Player {
             player_id,
             display_name: display_name.clone(),
             match_id: None,
             is_connected: true,
-        })?;
+        });
     }
 
-    let seed = ctx.timestamp.micros_since_epoch as u64 ^ player_id.as_bytes()[0] as u64;
+    let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64 ^ player_id.to_byte_array()[0] as u64;
     let match_id = make_match_id(seed);
     let match_code = make_match_code(seed);
 
-    Match::insert(Match {
+    ctx.db.game_match().insert(GameMatch {
         match_id: match_id.clone(),
         match_code,
         status: MatchStatus::Lobby,
         winner_player_id: None,
         seed,
-    })?;
+    });
 
-    MatchPlayer::insert(MatchPlayer {
+    ctx.db.match_player().insert(MatchPlayer {
         id: 0,
         match_id: match_id.clone(),
         player_id,
@@ -294,26 +293,26 @@ pub fn create_match(ctx: ReducerContext, display_name: String) -> Result<(), Str
         deck_submitted: false,
         is_ready: false,
         monster_played_this_turn: false,
-    })?;
+    });
 
     // Link player to match
-    let mut p = Player::filter_by_player_id(&player_id).unwrap();
+    let mut p = ctx.db.player().player_id().find(player_id).unwrap();
     p.match_id = Some(match_id.clone());
-    Player::update_by_player_id(&player_id, p);
+    ctx.db.player().player_id().update(p);
 
     log::info!("Match created: {}", match_id);
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn join_match(ctx: ReducerContext, match_code: String, display_name: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn join_match(ctx: &ReducerContext, match_code: String, display_name: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let m = Match::iter()
+    let m = ctx.db.game_match().iter()
         .find(|m| m.match_code == match_code && m.status == MatchStatus::Lobby)
         .ok_or_else(|| format!("No open lobby with code {}", match_code))?;
 
-    let existing: Vec<MatchPlayer> = MatchPlayer::iter()
+    let existing: Vec<MatchPlayer> = ctx.db.match_player().iter()
         .filter(|mp| mp.match_id == m.match_id)
         .collect();
 
@@ -325,21 +324,21 @@ pub fn join_match(ctx: ReducerContext, match_code: String, display_name: String)
     }
 
     // Upsert player
-    if let Some(mut p) = Player::filter_by_player_id(&player_id) {
+    if let Some(mut p) = ctx.db.player().player_id().find(player_id) {
         p.display_name = display_name.clone();
         p.match_id = Some(m.match_id.clone());
         p.is_connected = true;
-        Player::update_by_player_id(&player_id, p);
+        ctx.db.player().player_id().update(p);
     } else {
-        Player::insert(Player {
+        ctx.db.player().insert(Player {
             player_id,
             display_name,
             match_id: Some(m.match_id.clone()),
             is_connected: true,
-        })?;
+        });
     }
 
-    MatchPlayer::insert(MatchPlayer {
+    ctx.db.match_player().insert(MatchPlayer {
         id: 0,
         match_id: m.match_id.clone(),
         player_id,
@@ -347,23 +346,23 @@ pub fn join_match(ctx: ReducerContext, match_code: String, display_name: String)
         deck_submitted: false,
         is_ready: false,
         monster_played_this_turn: false,
-    })?;
+    });
 
     log::info!("Player {:?} joined match {}", player_id, m.match_id);
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn submit_deck(ctx: ReducerContext, match_id: String, deck_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn submit_deck(ctx: &ReducerContext, match_id: String, deck_id: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id)
+    let m = ctx.db.game_match().match_id().find(match_id.clone())
         .ok_or("Match not found")?;
     if m.status != MatchStatus::Lobby {
         return Err("Match not in lobby".into());
     }
 
-    let mut mp = get_match_player(&match_id, player_id)
+    let mut mp = get_match_player(ctx, &match_id, player_id)
         .ok_or("Not in this match")?;
     if mp.deck_submitted {
         return Err("Deck already submitted".into());
@@ -392,7 +391,7 @@ pub fn submit_deck(ctx: ReducerContext, match_id: String, deck_id: String) -> Re
         let def = get_card_def(card_id).unwrap();
         for _ in 0..*count {
             let instance_id = make_instance_id(&match_id, card_id, idx);
-            CardInstance::insert(CardInstance {
+            ctx.db.card_instance().insert(CardInstance {
                 instance_id,
                 match_id: match_id.clone(),
                 card_id: card_id.clone(),
@@ -404,28 +403,28 @@ pub fn submit_deck(ctx: ReducerContext, match_id: String, deck_id: String) -> Re
                 is_ready: false,
                 host_instance_id: None,
                 board_order: idx as i32,
-            })?;
+            });
             idx += 1;
         }
     }
 
     mp.deck_submitted = true;
-    MatchPlayer::update_by_id(&mp.id, mp);
+    ctx.db.match_player().id().update(mp);
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn ready_up(ctx: ReducerContext, match_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn ready_up(ctx: &ReducerContext, match_id: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id)
+    let m = ctx.db.game_match().match_id().find(match_id.clone())
         .ok_or("Match not found")?;
     if m.status != MatchStatus::Lobby {
         return Err("Match not in lobby".into());
     }
 
-    let mut mp = get_match_player(&match_id, player_id)
+    let mut mp = get_match_player(ctx, &match_id, player_id)
         .ok_or("Not in this match")?;
 
     if !mp.deck_submitted {
@@ -433,21 +432,21 @@ pub fn ready_up(ctx: ReducerContext, match_id: String) -> Result<(), String> {
     }
 
     mp.is_ready = true;
-    MatchPlayer::update_by_id(&mp.id, mp);
+    ctx.db.match_player().id().update(mp);
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn start_match(ctx: ReducerContext, match_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn start_match(ctx: &ReducerContext, match_id: String) -> Result<(), String> {
+    let _player_id = ctx.sender();
 
-    let mut m = Match::filter_by_match_id(&match_id)
+    let mut m = ctx.db.game_match().match_id().find(match_id.clone())
         .ok_or("Match not found")?;
     if m.status != MatchStatus::Lobby {
         return Err("Match already started or finished".into());
     }
 
-    let match_players: Vec<MatchPlayer> = MatchPlayer::iter()
+    let match_players: Vec<MatchPlayer> = ctx.db.match_player().iter()
         .filter(|mp| mp.match_id == match_id)
         .collect();
 
@@ -466,14 +465,14 @@ pub fn start_match(ctx: ReducerContext, match_id: String) -> Result<(), String> 
     for (i, mp) in match_players.iter().enumerate() {
         let mut updated = mp.clone();
         updated.is_player_a = i == first_idx;
-        MatchPlayer::update_by_id(&mp.id, updated);
+        ctx.db.match_player().id().update(updated);
     }
 
     let first_player_id = match_players[first_idx].player_id;
 
     // Shuffle each player's deck
     for mp in &match_players {
-        let mut deck: Vec<CardInstance> = CardInstance::iter()
+        let mut deck: Vec<CardInstance> = ctx.db.card_instance().iter()
             .filter(|ci| ci.match_id == match_id && ci.owner_id == mp.player_id && ci.zone == Zone::Deck)
             .collect();
 
@@ -481,35 +480,33 @@ pub fn start_match(ctx: ReducerContext, match_id: String) -> Result<(), String> 
 
         for (order, mut ci) in deck.into_iter().enumerate() {
             ci.board_order = order as i32;
-            let id = ci.instance_id.clone();
-            CardInstance::update_by_instance_id(&id, ci);
+            ctx.db.card_instance().instance_id().update(ci);
         }
     }
 
     // Draw 5 cards each
     for mp in &match_players {
         for _ in 0..5 {
-            draw_card(&match_id, mp.player_id)?;
+            draw_card(ctx, &match_id, mp.player_id)?;
         }
     }
 
-
     m.status = MatchStatus::InProgress;
-    Match::update_by_match_id(&match_id, m);
+    ctx.db.game_match().match_id().update(m);
 
     // Create turn state — Start phase for first player
-    TurnState::insert(TurnState {
+    ctx.db.turn_state().insert(TurnState {
         match_id: match_id.clone(),
         active_player_id: first_player_id,
         phase: Phase::Start,
         turn_number: 1,
-    })?;
+    });
 
     // Auto-advance Start phase: draw + ready (already drew 5; nothing to ready on turn 1)
     // Transition to Main phase immediately
-    let mut ts = TurnState::filter_by_match_id(&match_id).unwrap();
+    let mut ts = ctx.db.turn_state().match_id().find(match_id.clone()).unwrap();
     ts.phase = Phase::Main;
-    TurnState::update_by_match_id(&match_id, ts);
+    ctx.db.turn_state().match_id().update(ts);
 
     log::info!("Match {} started. First player: {:?}", match_id, first_player_id);
     Ok(())
@@ -517,15 +514,15 @@ pub fn start_match(ctx: ReducerContext, match_id: String) -> Result<(), String> 
 
 // ─── Start Phase helper (called at beginning of each turn after turn 1) ───────
 
-fn advance_start_phase(match_id: &str) -> Result<(), String> {
-    let ts = TurnState::filter_by_match_id(match_id).ok_or("No turn state")?;
+fn advance_start_phase(ctx: &ReducerContext, match_id: &str) -> Result<(), String> {
+    let ts = ctx.db.turn_state().match_id().find(match_id.to_string()).ok_or("No turn state")?;
     let active = ts.active_player_id;
 
     // Draw 1
-    draw_card(match_id, active)?;
+    draw_card(ctx, match_id, active)?;
 
     // Ready all of active player's cards on board
-    let board_cards: Vec<CardInstance> = CardInstance::iter()
+    let board_cards: Vec<CardInstance> = ctx.db.card_instance().iter()
         .filter(|ci| {
             ci.match_id == match_id
                 && ci.owner_id == active
@@ -535,34 +532,33 @@ fn advance_start_phase(match_id: &str) -> Result<(), String> {
 
     for mut ci in board_cards {
         ci.is_ready = true;
-        let id = ci.instance_id.clone();
-        CardInstance::update_by_instance_id(&id, ci);
+        ctx.db.card_instance().instance_id().update(ci);
     }
 
     // Transition to Main
-    let mut ts = TurnState::filter_by_match_id(match_id).ok_or("No turn state")?;
+    let mut ts = ctx.db.turn_state().match_id().find(match_id.to_string()).ok_or("No turn state")?;
     ts.phase = Phase::Main;
-    TurnState::update_by_match_id(match_id, ts);
+    ctx.db.turn_state().match_id().update(ts);
 
     Ok(())
 }
 
 // ─── Action Reducers ──────────────────────────────────────────────────────────
 
-#[spacetimedb(reducer)]
+#[spacetimedb::reducer]
 pub fn action_play_monster(
-    ctx: ReducerContext,
+    ctx: &ReducerContext,
     match_id: String,
     hand_instance_id: String,
 ) -> Result<(), String> {
-    let player_id = ctx.sender;
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -570,12 +566,12 @@ pub fn action_play_monster(
         return Err("Can only play cards in Main phase".into());
     }
 
-    let mut mp = get_match_player(&match_id, player_id).ok_or("Not in match")?;
+    let mut mp = get_match_player(ctx, &match_id, player_id).ok_or("Not in match")?;
     if mp.monster_played_this_turn {
         return Err("Already played a monster this turn".into());
     }
 
-    let mut inst = get_instance(&hand_instance_id).ok_or("Card instance not found")?;
+    let mut inst = get_instance(ctx, &hand_instance_id).ok_or("Card instance not found")?;
     if inst.owner_id != player_id {
         return Err("Not your card".into());
     }
@@ -589,36 +585,36 @@ pub fn action_play_monster(
     }
 
     // Assign board order
-    let board_count = CardInstance::iter()
+    let board_count = ctx.db.card_instance().iter()
         .filter(|ci| ci.match_id == match_id && ci.owner_id == player_id && ci.zone == Zone::Board)
         .count();
 
     inst.zone = Zone::Board;
     inst.is_ready = false; // summoning sickness: not ready until next Start phase
     inst.board_order = board_count as i32;
-    CardInstance::update_by_instance_id(&hand_instance_id, inst);
+    ctx.db.card_instance().instance_id().update(inst);
 
     mp.monster_played_this_turn = true;
-    MatchPlayer::update_by_id(&mp.id, mp);
+    ctx.db.match_player().id().update(mp);
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
+#[spacetimedb::reducer]
 pub fn action_play_attachment(
-    ctx: ReducerContext,
+    ctx: &ReducerContext,
     match_id: String,
     hand_instance_id: String,
     host_instance_id: String,
 ) -> Result<(), String> {
-    let player_id = ctx.sender;
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -626,7 +622,7 @@ pub fn action_play_attachment(
         return Err("Can only play attachments in Main phase".into());
     }
 
-    let mut att = get_instance(&hand_instance_id).ok_or("Attachment instance not found")?;
+    let mut att = get_instance(ctx, &hand_instance_id).ok_or("Attachment instance not found")?;
     if att.owner_id != player_id {
         return Err("Not your card".into());
     }
@@ -639,7 +635,7 @@ pub fn action_play_attachment(
         return Err("Card is not an Attachment".into());
     }
 
-    let host = get_instance(&host_instance_id).ok_or("Host instance not found")?;
+    let host = get_instance(ctx, &host_instance_id).ok_or("Host instance not found")?;
     if host.owner_id != player_id {
         return Err("Host is not your card".into());
     }
@@ -657,30 +653,30 @@ pub fn action_play_attachment(
     att.zone = Zone::Board;
     att.host_instance_id = Some(host_instance_id.clone());
     att.is_ready = false;
-    let board_count = CardInstance::iter()
+    let board_count = ctx.db.card_instance().iter()
         .filter(|ci| ci.match_id == match_id && ci.owner_id == player_id && ci.zone == Zone::Board)
         .count();
     att.board_order = board_count as i32;
-    CardInstance::update_by_instance_id(&hand_instance_id, att);
+    ctx.db.card_instance().instance_id().update(att);
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
+#[spacetimedb::reducer]
 pub fn action_siphon(
-    ctx: ReducerContext,
+    ctx: &ReducerContext,
     match_id: String,
     instance_id: String,
     amount: i32,
 ) -> Result<(), String> {
-    let player_id = ctx.sender;
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -692,7 +688,7 @@ pub fn action_siphon(
         return Err("Siphon amount must be 1 to 3".into());
     }
 
-    let mut inst = get_instance(&instance_id).ok_or("Instance not found")?;
+    let mut inst = get_instance(ctx, &instance_id).ok_or("Instance not found")?;
     if inst.owner_id != player_id {
         return Err("Not your card".into());
     }
@@ -713,27 +709,27 @@ pub fn action_siphon(
 
     inst.current_life -= actual;
     inst.current_force = (inst.current_force + actual).min(side.force_cap);
-    CardInstance::update_by_instance_id(&instance_id, inst);
+    ctx.db.card_instance().instance_id().update(inst);
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
+#[spacetimedb::reducer]
 pub fn action_activate_ability(
-    ctx: ReducerContext,
+    ctx: &ReducerContext,
     match_id: String,
     instance_id: String,
     ability_index: u32,
     target_instance_id: Option<String>,
 ) -> Result<(), String> {
-    let player_id = ctx.sender;
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -741,7 +737,7 @@ pub fn action_activate_ability(
         return Err("Abilities can only be activated in Main phase".into());
     }
 
-    let inst = get_instance(&instance_id).ok_or("Instance not found")?;
+    let inst = get_instance(ctx, &instance_id).ok_or("Instance not found")?;
     if inst.owner_id != player_id {
         return Err("Not your card".into());
     }
@@ -761,23 +757,24 @@ pub fn action_activate_ability(
     }
 
     // Pay cost
-    pay_cost(&instance_id, ability.force_cost, ability.extra_life_cost, &match_id)?;
+    pay_cost(ctx, &instance_id, ability.force_cost, ability.extra_life_cost, &match_id)?;
 
     // Mark not ready if ability consumes readiness
     if ability.consumes_readiness {
-        if let Some(mut i) = get_instance(&instance_id) {
+        if let Some(mut i) = get_instance(ctx, &instance_id) {
             i.is_ready = false;
-            CardInstance::update_by_instance_id(&instance_id, i);
+            ctx.db.card_instance().instance_id().update(i);
         }
     }
 
     // Apply effect
-    apply_effect(&ability, &instance_id, &match_id, player_id, target_instance_id)?;
+    apply_effect(ctx, &ability, &instance_id, &match_id, player_id, target_instance_id)?;
 
     Ok(())
 }
 
 fn apply_effect(
+    ctx: &ReducerContext,
     ability: &AbilityDef,
     source_instance_id: &str,
     match_id: &str,
@@ -788,7 +785,7 @@ fn apply_effect(
         EffectType::DamageTarget => {
             let amount = ability.effect_amount;
             let tid = target_instance_id.ok_or("DamageTarget requires a target monster instance")?;
-            let mut target = get_instance(&tid).ok_or("Target not found")?;
+            let mut target = get_instance(ctx, &tid).ok_or("Target not found")?;
             if target.owner_id == player_id {
                 return Err("DamageTarget: target must be an enemy card".into());
             }
@@ -796,33 +793,33 @@ fn apply_effect(
             let target_id_clone = target.instance_id.clone();
             let destroyed = target.current_life <= 0;
             if !destroyed {
-                CardInstance::update_by_instance_id(&target_id_clone, target);
+                ctx.db.card_instance().instance_id().update(target);
             }
             if destroyed {
-                destroy_card(&target_id_clone, match_id);
+                destroy_card(ctx, &target_id_clone, match_id);
             }
         }
         EffectType::HealSelf => {
-            if let Some(mut inst) = get_instance(source_instance_id) {
+            if let Some(mut inst) = get_instance(ctx, source_instance_id) {
                 let side = get_active_side_def(&inst).ok_or("No side def")?;
                 inst.current_life = (inst.current_life + ability.effect_amount).min(side.life_max);
-                CardInstance::update_by_instance_id(source_instance_id, inst);
+                ctx.db.card_instance().instance_id().update(inst);
             }
         }
         EffectType::GainForce => {
-            if let Some(mut inst) = get_instance(source_instance_id) {
+            if let Some(mut inst) = get_instance(ctx, source_instance_id) {
                 let side = get_active_side_def(&inst).ok_or("No side def")?;
                 inst.current_force = (inst.current_force + ability.effect_amount).min(side.force_cap);
-                CardInstance::update_by_instance_id(source_instance_id, inst);
+                ctx.db.card_instance().instance_id().update(inst);
             }
         }
         EffectType::DrawCards => {
             for _ in 0..ability.effect_amount {
-                draw_card(match_id, player_id)?;
+                draw_card(ctx, match_id, player_id)?;
             }
         }
         EffectType::FlipSide => {
-            if let Some(mut inst) = get_instance(source_instance_id) {
+            if let Some(mut inst) = get_instance(ctx, source_instance_id) {
                 let def = get_card_def(&inst.card_id).ok_or("No card def")?;
                 match inst.current_side {
                     CardSide::A => {
@@ -841,37 +838,37 @@ fn apply_effect(
                         inst.current_life = inst.current_life.min(new_side.life_max);
                     }
                 }
-                CardInstance::update_by_instance_id(source_instance_id, inst);
+                ctx.db.card_instance().instance_id().update(inst);
             }
         }
         EffectType::Detach => {
-            if let Some(mut inst) = get_instance(source_instance_id) {
+            if let Some(mut inst) = get_instance(ctx, source_instance_id) {
                 if inst.host_instance_id.is_none() {
                     return Ok(());
                 }
                 inst.host_instance_id = None;
-                CardInstance::update_by_instance_id(source_instance_id, inst);
+                ctx.db.card_instance().instance_id().update(inst);
             }
         }
     }
     Ok(())
 }
 
-#[spacetimedb(reducer)]
+#[spacetimedb::reducer]
 pub fn action_attack(
-    ctx: ReducerContext,
+    ctx: &ReducerContext,
     match_id: String,
     attacker_instance_id: String,
     target_instance_id: String,
 ) -> Result<(), String> {
-    let player_id = ctx.sender;
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -879,7 +876,7 @@ pub fn action_attack(
         return Err("Can only attack in Combat phase".into());
     }
 
-    let mut attacker = get_instance(&attacker_instance_id).ok_or("Attacker not found")?;
+    let mut attacker = get_instance(ctx, &attacker_instance_id).ok_or("Attacker not found")?;
     if attacker.owner_id != player_id {
         return Err("Not your card".into());
     }
@@ -902,9 +899,9 @@ pub fn action_attack(
     let attack_damage = get_active_side_def(&attacker)
         .ok_or("No side def")?
         .attack_damage;
-    CardInstance::update_by_instance_id(&attacker_instance_id, attacker.clone());
+    ctx.db.card_instance().instance_id().update(attacker);
 
-    let mut target = get_instance(&target_instance_id).ok_or("Target not found")?;
+    let mut target = get_instance(ctx, &target_instance_id).ok_or("Target not found")?;
     if target.owner_id == player_id {
         return Err("Cannot attack your own monster".into());
     }
@@ -927,37 +924,36 @@ pub fn action_attack(
     let target_destroyed = target.current_life <= 0;
 
     if !target_destroyed {
-        let tid = target.instance_id.clone();
-        CardInstance::update_by_instance_id(&tid, target);
+        ctx.db.card_instance().instance_id().update(target);
     }
 
-    let mut att_fresh = get_instance(&attacker_instance_id).ok_or("Attacker gone")?;
+    let mut att_fresh = get_instance(ctx, &attacker_instance_id).ok_or("Attacker gone")?;
     att_fresh.current_life -= target_attack;
     let attacker_destroyed = att_fresh.current_life <= 0;
     if !attacker_destroyed {
-        CardInstance::update_by_instance_id(&attacker_instance_id, att_fresh);
+        ctx.db.card_instance().instance_id().update(att_fresh);
     }
 
     if target_destroyed {
-        destroy_card(&target_instance_id, &match_id);
+        destroy_card(ctx, &target_instance_id, &match_id);
     }
     if attacker_destroyed {
-        destroy_card(&attacker_instance_id, &match_id);
+        destroy_card(ctx, &attacker_instance_id, &match_id);
     }
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn advance_phase(ctx: ReducerContext, match_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn advance_phase(ctx: &ReducerContext, match_id: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let mut ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let mut ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
@@ -967,32 +963,32 @@ pub fn advance_phase(ctx: ReducerContext, match_id: String) -> Result<(), String
         Phase::Combat => Phase::End,
         _ => return Err("Cannot advance from this phase manually".into()),
     };
-    TurnState::update_by_match_id(&match_id, ts);
+    ctx.db.turn_state().match_id().update(ts);
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn end_turn(ctx: ReducerContext, match_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn end_turn(ctx: &ReducerContext, match_id: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
-    let ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     if ts.active_player_id != player_id {
         return Err("Not your turn".into());
     }
 
     // Reset monster_played_this_turn for active player
-    if let Some(mut mp) = get_match_player(&match_id, player_id) {
+    if let Some(mut mp) = get_match_player(ctx, &match_id, player_id) {
         mp.monster_played_this_turn = false;
-        MatchPlayer::update_by_id(&mp.id, mp);
+        ctx.db.match_player().id().update(mp);
     }
 
     // Find next player
-    let match_players: Vec<MatchPlayer> = MatchPlayer::iter()
+    let match_players: Vec<MatchPlayer> = ctx.db.match_player().iter()
         .filter(|mp| mp.match_id == match_id)
         .collect();
 
@@ -1004,34 +1000,34 @@ pub fn end_turn(ctx: ReducerContext, match_id: String) -> Result<(), String> {
     let next_player_id = next_player.player_id;
 
     // Update turn state to Start phase for next player
-    let mut ts = TurnState::filter_by_match_id(&match_id).ok_or("No turn state")?;
+    let mut ts = ctx.db.turn_state().match_id().find(match_id.clone()).ok_or("No turn state")?;
     ts.active_player_id = next_player_id;
     ts.phase = Phase::Start;
     ts.turn_number += 1;
-    TurnState::update_by_match_id(&match_id, ts);
+    ctx.db.turn_state().match_id().update(ts);
 
     // Execute Start phase for next player immediately
-    advance_start_phase(&match_id)?;
+    advance_start_phase(ctx, &match_id)?;
 
     Ok(())
 }
 
-#[spacetimedb(reducer)]
-pub fn concede(ctx: ReducerContext, match_id: String) -> Result<(), String> {
-    let player_id = ctx.sender;
+#[spacetimedb::reducer]
+pub fn concede(ctx: &ReducerContext, match_id: String) -> Result<(), String> {
+    let player_id = ctx.sender();
 
-    let mut m = Match::filter_by_match_id(&match_id).ok_or("Match not found")?;
+    let mut m = ctx.db.game_match().match_id().find(match_id.clone()).ok_or("Match not found")?;
     if m.status != MatchStatus::InProgress {
         return Err("Match not in progress".into());
     }
 
     // Winner is opponent
-    let winner = Player::iter()
+    let winner = ctx.db.player().iter()
         .find(|p| p.match_id.as_deref() == Some(&match_id) && p.player_id != player_id);
 
     m.status = MatchStatus::Finished;
     m.winner_player_id = winner.map(|w| w.player_id);
-    Match::update_by_match_id(&match_id, m);
+    ctx.db.game_match().match_id().update(m);
 
     log::info!("Player {:?} conceded match {}", player_id, match_id);
     Ok(())
@@ -1039,21 +1035,21 @@ pub fn concede(ctx: ReducerContext, match_id: String) -> Result<(), String> {
 
 // ─── Connect / Disconnect ─────────────────────────────────────────────────────
 
-#[spacetimedb(connect)]
-pub fn on_connect(ctx: ReducerContext) {
-    let pid = ctx.sender;
-    if let Some(mut p) = Player::filter_by_player_id(&pid) {
+#[spacetimedb::reducer(client_connected)]
+pub fn on_connect(ctx: &ReducerContext) {
+    let pid = ctx.sender();
+    if let Some(mut p) = ctx.db.player().player_id().find(pid) {
         p.is_connected = true;
-        Player::update_by_player_id(&pid, p);
+        ctx.db.player().player_id().update(p);
     }
 }
 
-#[spacetimedb(disconnect)]
-pub fn on_disconnect(ctx: ReducerContext) {
-    let pid = ctx.sender;
-    if let Some(mut p) = Player::filter_by_player_id(&pid) {
+#[spacetimedb::reducer(client_disconnected)]
+pub fn on_disconnect(ctx: &ReducerContext) {
+    let pid = ctx.sender();
+    if let Some(mut p) = ctx.db.player().player_id().find(pid) {
         p.is_connected = false;
-        Player::update_by_player_id(&pid, p);
+        ctx.db.player().player_id().update(p);
     }
 }
 
